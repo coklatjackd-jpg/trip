@@ -247,12 +247,16 @@ function App() {
   const [name, setName] = useState("");
   const [month, setMonth] = useState(initialMonth);
   const [advance, setAdvance] = useState("");
+  const [isEditMode, setIsEditMode] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [saveError, setSaveError] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isSidebarClosing, setIsSidebarClosing] = useState(false);
+  const [isTripSubmenuOpen, setIsTripSubmenuOpen] = useState(false);
+  const [activeTripMenu, setActiveTripMenu] = useState("");
   const [taskModalRowId, setTaskModalRowId] = useState(null);
   const [taskDraft, setTaskDraft] = useState(createEmptyTask);
   const [isCapturingTaskScreenshot, setIsCapturingTaskScreenshot] =
@@ -264,6 +268,7 @@ function App() {
   const changeVersion = useRef(0);
   const monthLoadRequest = useRef(0);
   const taskModalRef = useRef(null);
+  const sidebarCloseTimer = useRef(null);
   const savedSchedule = useRef({
     name: "",
     month: initialMonth,
@@ -308,7 +313,9 @@ function App() {
 
     return (
       isDirty &&
-      (advance !== saved.advance ||
+      (name !== saved.name ||
+        month !== saved.month ||
+        advance !== saved.advance ||
         rows.length !== saved.rows.length ||
         rows.some((row, index) => {
           const savedRow = saved.rows[index];
@@ -320,6 +327,37 @@ function App() {
     );
   }
 
+  function openSidebar() {
+    if (sidebarCloseTimer.current) {
+      window.clearTimeout(sidebarCloseTimer.current);
+      sidebarCloseTimer.current = null;
+    }
+    setIsSidebarClosing(false);
+    setIsSidebarOpen(true);
+  }
+
+  function closeSidebar() {
+    if (!isSidebarOpen || isSidebarClosing) {
+      return;
+    }
+
+    setIsSidebarClosing(true);
+    sidebarCloseTimer.current = window.setTimeout(() => {
+      setIsSidebarOpen(false);
+      setIsSidebarClosing(false);
+      sidebarCloseTimer.current = null;
+    }, 240);
+  }
+
+  useEffect(
+    () => () => {
+      if (sidebarCloseTimer.current) {
+        window.clearTimeout(sidebarCloseTimer.current);
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     if (!isSidebarOpen) {
       return undefined;
@@ -327,7 +365,7 @@ function App() {
 
     function closeSidebarOnEscape(event) {
       if (event.key === "Escape") {
-        setIsSidebarOpen(false);
+        closeSidebar();
       }
     }
 
@@ -426,6 +464,7 @@ function App() {
       setAdvance("");
       setRows([]);
       setEditingRows(new Set());
+      setIsEditMode(false);
       setIsDirty(false);
       setSaveMessage("No schedule saved for this month yet.");
       setSaveError(false);
@@ -464,6 +503,7 @@ function App() {
       setAdvance(loadedSchedule.advance);
       setRows(loadedSchedule.rows);
       setEditingRows(new Set());
+      setIsEditMode(false);
       setIsDirty(!result);
       setSaveMessage(
         result
@@ -519,16 +559,24 @@ function App() {
     markChanged();
   }
 
-  function toggleRowEditing(id) {
-    setEditingRows((currentRows) => {
-      const nextRows = new Set(currentRows);
-      if (nextRows.has(id)) {
-        nextRows.delete(id);
-      } else {
-        nextRows.add(id);
-      }
-      return nextRows;
-    });
+  function toggleEditMode() {
+    if (
+      isEditMode &&
+      isDirty &&
+      !window.confirm(
+        "Exit edit mode without saving? Your unsaved changes will remain available until you save or discard them.",
+      )
+    ) {
+      return;
+    }
+
+    const nextMode = !isEditMode;
+    setIsEditMode(nextMode);
+    setEditingRows(
+      nextMode
+        ? new Set(rows.map((row) => row.id))
+        : new Set(),
+    );
   }
 
   function updateRow(id, field, value) {
@@ -547,6 +595,32 @@ function App() {
       return updatedRows;
     });
     markChanged();
+  }
+
+  function isAddedRow(row) {
+    return (
+      isDirty &&
+      !savedSchedule.current.rows.some((savedRow) => savedRow.id === row.id)
+    );
+  }
+
+  function isFieldUnsaved(row, field) {
+    if (!isDirty || isAddedRow(row)) {
+      return false;
+    }
+
+    const savedRow = savedSchedule.current.rows.find(
+      (entry) => entry.id === row.id,
+    );
+    if (!savedRow) {
+      return false;
+    }
+
+    if (typeof row[field] === "object" || typeof savedRow[field] === "object") {
+      return JSON.stringify(row[field]) !== JSON.stringify(savedRow[field]);
+    }
+
+    return row[field] !== savedRow[field];
   }
 
   function openTaskModal(row) {
@@ -661,6 +735,35 @@ function App() {
     }));
   }
 
+  function isTaskFieldUnsaved(field) {
+    if (!taskModalRowId) {
+      return false;
+    }
+
+    const row = rows.find((entry) => entry.id === taskModalRowId);
+    if (!row) {
+      return false;
+    }
+    if (isAddedRow(row)) {
+      return true;
+    }
+
+    const savedValue = row.task?.[field];
+    const draftValue = taskDraft[field];
+    if (typeof draftValue === "object" || typeof savedValue === "object") {
+      return JSON.stringify(draftValue) !== JSON.stringify(savedValue);
+    }
+    return draftValue !== savedValue;
+  }
+
+  function isTaskFieldAdded() {
+    if (!taskModalRowId) {
+      return false;
+    }
+    const row = rows.find((entry) => entry.id === taskModalRowId);
+    return Boolean(row && isAddedRow(row));
+  }
+
   function saveTaskDraft() {
     const row = rows.find((entry) => entry.id === taskModalRowId);
     if (
@@ -735,6 +838,7 @@ function App() {
     setAdvance(saved.advance);
     setRows(saved.rows.map((row) => ({ ...row })));
     setEditingRows(new Set());
+    setIsEditMode(false);
     changeVersion.current += 1;
     setIsDirty(false);
     setSaveMessage("Unsaved changes were discarded.");
@@ -770,6 +874,8 @@ function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...saveSnapshot,
+          previousName: savedSchedule.current.name,
+          previousMonth: savedSchedule.current.month,
           rows: saveSnapshot.rows.map(
             ({ id: _id, parentId: _parentId, ...row }) => ({
               ...row,
@@ -786,6 +892,8 @@ function App() {
       savedSchedule.current = saveSnapshot;
       if (changeVersion.current === savedVersion) {
         setIsDirty(false);
+        setIsEditMode(false);
+        setEditingRows(new Set());
         setSaveMessage("Saved to the database.");
       } else {
         setSaveMessage("Saved. New changes are still unsaved.");
@@ -807,7 +915,9 @@ function App() {
             aria-expanded={isSidebarOpen}
             aria-label={isSidebarOpen ? "Close sidebar" : "Open sidebar"}
             className="nav-menu-toggle"
-            onClick={() => setIsSidebarOpen((isOpen) => !isOpen)}
+            onClick={() =>
+              isSidebarOpen ? closeSidebar() : openSidebar()
+            }
             type="button"
           >
             <svg
@@ -817,29 +927,24 @@ function App() {
               stroke="currentColor"
               strokeWidth="2"
             >
-              {isSidebarOpen ? (
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="m6 6 12 12M18 6 6 18"
-                />
-              ) : (
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M4 6h16M4 12h16M4 18h16"
-                />
-              )}
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4 6h16M4 12h16M4 18h16"
+              />
             </svg>
           </button>
           <span className="nav-title">Loading Schedule</span>
         </div>
       </header>
-      <div className="sidebar-overlay" hidden={!isSidebarOpen}>
+      <div
+        className={`sidebar-overlay${isSidebarClosing ? " is-closing" : ""}`}
+        hidden={!isSidebarOpen}
+      >
         <button
           aria-label="Close sidebar"
           className="sidebar-backdrop"
-          onClick={() => setIsSidebarOpen(false)}
+          onClick={closeSidebar}
           type="button"
         />
         <aside
@@ -851,14 +956,36 @@ function App() {
         >
           <div className="sidebar-header">
             <h2 id="sidebar-title">Menu</h2>
+          </div>
+          <nav aria-label="Sidebar menu" className="sidebar-nav">
             <button
-              aria-label="Close sidebar"
-              className="sidebar-close"
-              onClick={() => setIsSidebarOpen(false)}
+              aria-controls="trip-submenu"
+              aria-expanded={isTripSubmenuOpen}
+              className={`sidebar-menu-item ${
+                isTripSubmenuOpen || activeTripMenu ? "is-active" : ""
+              }`}
+              onClick={() => setIsTripSubmenuOpen((isOpen) => !isOpen)}
               type="button"
             >
               <svg
                 aria-hidden="true"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"
+                />
+              </svg>
+              <span className="sidebar-menu-label">List Trip</span>
+              <svg
+                aria-hidden="true"
+                className={`sidebar-menu-chevron ${
+                  isTripSubmenuOpen ? "is-open" : ""
+                }`}
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -867,11 +994,32 @@ function App() {
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  d="m6 6 12 12M18 6 6 18"
+                  d="m9 18 6-6-6-6"
                 />
               </svg>
             </button>
-          </div>
+            {isTripSubmenuOpen && (
+              <div className="sidebar-submenu" id="trip-submenu">
+                {["TF Value Mart", "Preffered & Furi", "Shopee"].map(
+                  (tripName) => (
+                    <button
+                      aria-current={
+                        activeTripMenu === tripName ? "page" : undefined
+                      }
+                      className={`sidebar-submenu-item ${
+                        activeTripMenu === tripName ? "is-active" : ""
+                      }`}
+                      key={tripName}
+                      onClick={() => setActiveTripMenu(tripName)}
+                      type="button"
+                    >
+                      {tripName}
+                    </button>
+                  ),
+                )}
+              </div>
+            )}
+          </nav>
         </aside>
       </div>
 
@@ -886,23 +1034,43 @@ function App() {
           <label className="schedule-field name-field">
             <span>Name:</span>
             <input
+              className={`${isEditMode ? "is-editing" : "is-readonly"} ${
+                isDirty && name !== savedSchedule.current.name
+                  ? "is-unsaved"
+                  : ""
+              }`}
               disabled={isLoading}
               onChange={(event) => {
                 setName(event.target.value);
                 markChanged();
               }}
               placeholder="Enter name"
+              readOnly={!isEditMode}
               required
               type="text"
               value={name}
             />
-            <span className="schedule-print-value">{name}</span>
+            <span
+              className={`schedule-print-value ${
+                isDirty && name !== savedSchedule.current.name
+                  ? "is-unsaved"
+                  : ""
+              }`}
+            >
+              {name}
+            </span>
           </label>
           <label className="schedule-field month-field">
             <span>Month:</span>
             <input
+              className={`${isEditMode ? "is-editing" : "is-readonly"} ${
+                isDirty && advance !== savedSchedule.current.advance
+                  ? "is-unsaved"
+                  : ""
+              }`}
               disabled={isLoading || isSaving}
               onChange={(event) => loadMonthSchedule(event.target.value)}
+              readOnly={!isEditMode}
               required
               type="month"
               value={month}
@@ -912,6 +1080,7 @@ function App() {
           <label className="schedule-field advance-field">
             <span>Advance:</span>
             <input
+              className={isEditMode ? "is-editing" : "is-readonly"}
               disabled={isLoading}
               min="0"
               onChange={(event) => {
@@ -919,11 +1088,18 @@ function App() {
                 markChanged();
               }}
               placeholder="0.00"
+              readOnly={!isEditMode}
               step="0.01"
               type="number"
               value={advance}
             />
-            <span className="schedule-print-value">
+            <span
+              className={`schedule-print-value ${
+                isDirty && advance !== savedSchedule.current.advance
+                  ? "is-unsaved"
+                  : ""
+              }`}
+            >
               RM {formatAmount(advance) || "0"}
             </span>
           </label>
@@ -957,6 +1133,38 @@ function App() {
             </svg>
           </button>
           <button
+            aria-label={isEditMode ? "Exit edit mode" : "Enter edit mode"}
+            aria-pressed={isEditMode}
+            className={`edit-mode-button${isEditMode ? " is-editing" : ""}`}
+            disabled={isLoading || isSaving}
+            onClick={toggleEditMode}
+            title={isEditMode ? "Exit edit mode" : "Edit name, month, advance and table"}
+            type="button"
+          >
+            <svg
+              aria-hidden="true"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="1.8"
+            >
+              {isEditMode ? (
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="m5 12 4 4L19 6"
+                />
+              ) : (
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="m16 4 4 4M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20Z"
+                />
+              )}
+            </svg>
+          </button>
+          {isEditMode && (
+          <button
             aria-label="Add row"
             className="add-row"
             onClick={addRow}
@@ -977,6 +1185,7 @@ function App() {
               />
             </svg>
           </button>
+          )}
         </div>
         <div className="table-scroll">
           <table>
@@ -990,7 +1199,7 @@ function App() {
               <col className="print-col-additional-pay" />
               <col className="task-column" />
               <col className="print-col-remark" />
-              <col className="action-column" />
+              {isEditMode && <col className="action-column" />}
             </colgroup>
             <thead>
               <tr>
@@ -1004,21 +1213,26 @@ function App() {
                   TASK
                 </th>
                 <th scope="col">Remark</th>
-                <th className="screen-only action-column" scope="col">
-                  Action
-                </th>
+                {isEditMode && (
+                  <th className="screen-only action-column" scope="col">
+                    Action
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td className="empty-state screen-only" colSpan={9}>
+                  <td
+                    className="empty-state screen-only"
+                    colSpan={isEditMode ? 10 : 9}
+                  >
                     No schedule entries yet. Select “Add row” to get started.
                   </td>
                   <td className="empty-state print-only" colSpan={8}>
                     No schedule entries yet. Select “Add row” to get started.
                   </td>
-                  <td className="screen-only action-column" />
+                  {isEditMode && <td className="screen-only action-column" />}
                 </tr>
               ) : (
                 rows.map((row, index) => (
@@ -1045,6 +1259,12 @@ function App() {
                             aria-label={field.label}
                             className={`${field.className ?? ""} row-field ${
                               isReadOnly ? "is-readonly" : "is-editing"
+                            } ${
+                              isAddedRow(row)
+                                ? "is-added"
+                                : isFieldUnsaved(row, field.name)
+                                  ? "is-unsaved"
+                                  : ""
                             }`}
                             disabled={
                               isLoading ||
@@ -1062,12 +1282,28 @@ function App() {
                             value={row[field.name]}
                           />
                           {field.type === "number" && (
-                            <span className="print-amount">
+                            <span
+                              className={`print-amount ${
+                                isAddedRow(row)
+                                  ? "is-added"
+                                  : isFieldUnsaved(row, field.name)
+                                    ? "is-unsaved"
+                                    : ""
+                              }`}
+                            >
                               {formatAmount(row[field.name])}
                             </span>
                           )}
                           {field.name === "loadingDate" && (
-                            <span className="print-date">
+                            <span
+                              className={`print-date ${
+                                isAddedRow(row)
+                                  ? "is-added"
+                                  : isFieldUnsaved(row, "loadingDate")
+                                    ? "is-unsaved"
+                                    : ""
+                              }`}
+                            >
                               {formatLoadDate(row.loadingDate)}
                             </span>
                           )}
@@ -1077,7 +1313,13 @@ function App() {
                     <td className="screen-only task-column">
                       <button
                         aria-label={`View task details for row ${index + 1}`}
-                        className="task-view-button"
+                        className={`task-view-button ${
+                          isAddedRow(row)
+                            ? "is-added"
+                            : isFieldUnsaved(row, "task")
+                              ? "is-unsaved"
+                              : ""
+                        }`}
                         disabled={isLoading}
                         onClick={() => openTaskModal(row)}
                         title="View task details"
@@ -1104,6 +1346,12 @@ function App() {
                         aria-label="Remark"
                         className={`row-field remark-field ${
                           editingRows.has(row.id) ? "is-editing" : "is-readonly"
+                        } ${
+                          isAddedRow(row)
+                            ? "is-added"
+                            : isFieldUnsaved(row, "remark")
+                              ? "is-unsaved"
+                              : ""
                         }`}
                         disabled={isLoading}
                         onChange={(event) =>
@@ -1115,8 +1363,19 @@ function App() {
                         tabIndex={editingRows.has(row.id) ? 0 : -1}
                         value={row.remark}
                       />
-                      <span className="print-remark">{row.remark}</span>
+                      <span
+                        className={`print-remark ${
+                          isAddedRow(row)
+                            ? "is-added"
+                            : isFieldUnsaved(row, "remark")
+                              ? "is-unsaved"
+                              : ""
+                        }`}
+                      >
+                        {row.remark}
+                      </span>
                     </td>
+                    {isEditMode && (
                     <td className="screen-only action-column">
                       <div className="row-actions">
                         <button
@@ -1171,42 +1430,6 @@ function App() {
                             <path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" />
                           </svg>
                         </button>
-                        <button
-                          aria-label={`${
-                            editingRows.has(row.id) ? "Finish editing" : "Edit"
-                          } row ${index + 1}`}
-                          className={`row-action edit-row${
-                            editingRows.has(row.id) ? " is-editing" : ""
-                          }`}
-                          disabled={isLoading}
-                          onClick={() => toggleRowEditing(row.id)}
-                          title={
-                            editingRows.has(row.id) ? "Finish editing" : "Edit row"
-                          }
-                          type="button"
-                        >
-                          <svg
-                            aria-hidden="true"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                          >
-                            {editingRows.has(row.id) ? (
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="m5 12 4 4L19 6"
-                              />
-                            ) : (
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="m16 4 4 4M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20Z"
-                              />
-                            )}
-                          </svg>
-                        </button>
                       <button
                         aria-label={`Delete row ${index + 1}`}
                         className="delete-row"
@@ -1231,6 +1454,7 @@ function App() {
                       </button>
                       </div>
                     </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -1244,7 +1468,7 @@ function App() {
                 <td>{formatAmount(totalAdditionalPay) || "0"}</td>
                 <td className="screen-only task-column" />
                 <td />
-                <td className="action-column" />
+                {isEditMode && <td className="action-column" />}
               </tr>
             </tfoot>
           </table>
@@ -1279,83 +1503,92 @@ function App() {
             ref={taskModalRef}
             role="dialog"
           >
-            <div className="task-modal-heading">
-              <h2 id="task-modal-title">
-                {taskDraft.format === "tf" ? "Task TF" : "Task Proton"}
-              </h2>
-              {!taskModalIsEditable && (
-                <div className="task-modal-heading-actions">
-                  <button
-                    aria-label="Copy task text"
-                    className="task-copy-button"
-                    data-html2canvas-ignore="true"
-                    onClick={copyTaskText}
-                    title="Copy task text"
-                    type="button"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
+            <header className="task-modal-heading">
+              <nav aria-label="Task modal navigation" className="task-modal-nav">
+                <h2 id="task-modal-title">
+                  {taskDraft.format === "tf" ? "Task TF" : "Task Proton"}
+                </h2>
+                {!taskModalIsEditable && (
+                  <div className="task-modal-heading-actions">
+                    <button
+                      aria-label="Copy task text"
+                      className="task-copy-button"
+                      data-html2canvas-ignore="true"
+                      onClick={copyTaskText}
+                      title="Copy task text"
+                      type="button"
                     >
-                      <rect height="13" rx="2" width="11" x="8" y="8" />
-                      <path
-                        d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </button>
-                  <button
-                    aria-label="Download task screenshot"
-                    className="task-screenshot-button"
-                    data-html2canvas-ignore="true"
-                    disabled={isCapturingTaskScreenshot}
-                    onClick={downloadTaskScreenshot}
-                    title="Download task screenshot"
-                    type="button"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
+                      <svg
+                        aria-hidden="true"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                      >
+                        <rect height="13" rx="2" width="11" x="8" y="8" />
+                        <path
+                          d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+                    <button
+                      aria-label="Download task screenshot"
+                      className="task-screenshot-button"
+                      data-html2canvas-ignore="true"
+                      disabled={isCapturingTaskScreenshot}
+                      onClick={downloadTaskScreenshot}
+                      title="Download task screenshot"
+                      type="button"
                     >
-                      <path
-                        d="M4 8.5h3l1.5-2h7l1.5 2h3v10H4v-10Z"
-                        strokeLinejoin="round"
-                      />
-                      <circle cx="12" cy="13.5" r="3.25" />
-                    </svg>
-                  </button>
-                </div>
-              )}
-              {taskModalIsEditable && (
-                <label className="task-format-control">
-                  <span>Format:</span>
-                  <select
-                    className="task-format-select"
-                    onChange={(event) =>
-                      updateTaskDraft("format", event.target.value)
-                    }
-                    value={taskDraft.format}
-                  >
-                    <option value="proton">Task Proton</option>
-                    <option value="tf">Task TF</option>
-                  </select>
-                </label>
-              )}
-            </div>
+                      <svg
+                        aria-hidden="true"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                      >
+                        <path
+                          d="M4 8.5h3l1.5-2h7l1.5 2h3v10H4v-10Z"
+                          strokeLinejoin="round"
+                        />
+                        <circle cx="12" cy="13.5" r="3.25" />
+                      </svg>
+                    </button>
+                  </div>
+                )}
+                {taskModalIsEditable && (
+                  <label className="task-format-control">
+                    <span>Format:</span>
+                    <select
+                      className="task-format-select"
+                      onChange={(event) =>
+                        updateTaskDraft("format", event.target.value)
+                      }
+                      value={taskDraft.format}
+                    >
+                      <option value="proton">Task Proton</option>
+                      <option value="tf">Task TF</option>
+                    </select>
+                  </label>
+                )}
+              </nav>
+            </header>
+            <div className="task-modal-body">
             {taskModalIsEditable ? (
               <div className="task-form">
                 {taskFieldsByFormat[taskDraft.format].map((field) => (
                   <label className="task-modal-field" key={field.name}>
                     <span>{field.label}:</span>
                     <input
-                      className="task-form-input"
+                      className={`task-form-input ${
+                        isTaskFieldAdded()
+                          ? "is-added"
+                          : isTaskFieldUnsaved(field.name)
+                            ? "is-unsaved"
+                            : ""
+                      }`}
                       inputMode={field.inputMode}
                       maxLength={field.maxLength}
                       onChange={(event) =>
@@ -1370,7 +1603,13 @@ function App() {
                 <label className="task-modal-field">
                   <span>Routes:</span>
                   <input
-                    className="task-form-input"
+                    className={`task-form-input ${
+                      isTaskFieldAdded()
+                        ? "is-added"
+                        : isTaskFieldUnsaved("routes")
+                          ? "is-unsaved"
+                          : ""
+                    }`}
                     maxLength={1000}
                     onChange={(event) =>
                       updateTaskDraft("routes", event.target.value)
@@ -1386,7 +1625,13 @@ function App() {
                         <span aria-hidden="true">{index + 1}.</span>
                         <input
                           aria-label={`Task list item ${index + 1}`}
-                          className="task-form-input"
+                          className={`task-form-input ${
+                            isTaskFieldAdded()
+                              ? "is-added"
+                              : isTaskFieldUnsaved("routeItems")
+                                ? "is-unsaved"
+                                : ""
+                          }`}
                           maxLength={1000}
                           onChange={(event) =>
                             updateTaskRoute(index, event.target.value)
@@ -1419,7 +1664,13 @@ function App() {
                   <label className="task-modal-field task-total-do">
                     <span>Total DO:</span>
                     <input
-                      className="task-form-input"
+                      className={`task-form-input ${
+                        isTaskFieldAdded()
+                          ? "is-added"
+                          : isTaskFieldUnsaved("totalDO")
+                            ? "is-unsaved"
+                            : ""
+                      }`}
                       maxLength={200}
                       onChange={(event) =>
                         updateTaskDraft("totalDO", event.target.value)
@@ -1463,8 +1714,8 @@ function App() {
                 )}
               </div>
             )}
-            {(taskModalIsEditable || taskScreenshotError || taskCopyStatus) && (
-              <div className="task-modal-actions">
+            </div>
+            <footer className="task-modal-actions">
                 {taskScreenshotError && (
                   <span
                     className="task-screenshot-error"
@@ -1505,8 +1756,16 @@ function App() {
                     </button>
                   </>
                 )}
-              </div>
-            )}
+                {!taskModalIsEditable && (
+                  <button
+                    className="task-modal-cancel"
+                    onClick={() => setTaskModalRowId(null)}
+                    type="button"
+                  >
+                    Close
+                  </button>
+                )}
+            </footer>
           </section>
         </div>
       )}

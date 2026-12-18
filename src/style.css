@@ -1,10 +1,12 @@
 :root {
   color-scheme: light;
   font-family:
-    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
-    Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif;
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica,
+    Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   color: #172033;
   background: #f4f6fa;
+  font-size: 14px;
+  line-height: 1.5;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -127,10 +129,18 @@ h1 {
   z-index: 50;
   display: flex;
   background: rgb(15 23 42 / 40%);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: sidebar-backdrop-in 240ms ease-out both;
 }
 
 .sidebar-overlay[hidden] {
   display: none;
+}
+
+.sidebar-overlay.is-closing {
+  animation: sidebar-backdrop-out 240ms ease-in both;
+  pointer-events: none;
 }
 
 .sidebar-backdrop {
@@ -150,6 +160,47 @@ h1 {
   padding: 20px;
   background: #fff;
   box-shadow: 8px 0 24px rgb(15 23 42 / 12%);
+  animation: sidebar-slide-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sidebar-overlay.is-closing .schedule-sidebar {
+  animation: sidebar-slide-out 240ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes sidebar-slide-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes sidebar-slide-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes sidebar-backdrop-in {
+  from {
+    background: rgb(15 23 42 / 0%);
+  }
+  to {
+    background: rgb(15 23 42 / 40%);
+  }
+}
+
+@keyframes sidebar-backdrop-out {
+  from {
+    background: rgb(15 23 42 / 40%);
+  }
+  to {
+    background: rgb(15 23 42 / 0%);
+  }
 }
 
 .sidebar-header {
@@ -162,6 +213,103 @@ h1 {
 .sidebar-header h2 {
   margin: 0;
   font-size: 1.125rem;
+}
+
+.sidebar-nav {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.sidebar-menu-item {
+  display: flex;
+  width: 100%;
+  min-height: 42px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #334155;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    color 150ms ease;
+}
+
+.sidebar-menu-item svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.sidebar-menu-label {
+  flex: 1;
+}
+
+.sidebar-menu-item .sidebar-menu-chevron {
+  width: 16px;
+  height: 16px;
+  transition: transform 150ms ease;
+}
+
+.sidebar-menu-item .sidebar-menu-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.sidebar-submenu {
+  display: grid;
+  gap: 4px;
+  margin: 2px 0 4px 28px;
+  padding-left: 10px;
+  border-left: 1px solid #e2e8f0;
+}
+
+.sidebar-submenu-item {
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #64748b;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    color 150ms ease;
+}
+
+.sidebar-submenu-item:hover {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #172033;
+}
+
+.sidebar-submenu-item.is-active {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.sidebar-menu-item:hover {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #172033;
+}
+
+.sidebar-menu-item.is-active {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #2563eb;
 }
 
 .sidebar-close {
@@ -208,6 +356,45 @@ h1 {
 
 .print-button:hover {
   background: #bbf7d0;
+}
+
+.edit-mode-button {
+  display: inline-flex;
+  width: 38px;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid #bfdbfe;
+  border-radius: 9px;
+  background: #dbeafe;
+  color: #2563eb;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.edit-mode-button:hover:not(:disabled) {
+  border-color: #93c5fd;
+  background: #bfdbfe;
+}
+
+.edit-mode-button.is-editing {
+  border-color: #86efac;
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.edit-mode-button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.edit-mode-button svg {
+  width: 16px;
+  height: 16px;
 }
 
 .add-row {
@@ -315,6 +502,17 @@ textarea:focus-visible {
   color: #172033;
   font: inherit;
   font-size: 0.8125rem;
+}
+
+.schedule-field input.is-readonly {
+  border-color: transparent;
+  background: transparent;
+  color: #334155;
+  cursor: default;
+}
+
+.schedule-field input.is-readonly:hover {
+  border-color: transparent;
 }
 
   .schedule-field input:focus-visible {
@@ -485,6 +683,36 @@ td .row-field.is-readonly:hover {
   border-color: transparent;
 }
 
+td .row-field.is-unsaved,
+.schedule-details input.is-unsaved,
+.schedule-details .schedule-print-value.is-unsaved,
+td .print-amount.is-unsaved,
+td .print-date.is-unsaved,
+td .print-remark.is-unsaved {
+  color: #c2410c;
+}
+
+.task-modal .task-form-input.is-unsaved {
+  color: #c2410c;
+}
+
+.task-modal .task-form-input.is-added {
+  color: #15803d;
+}
+
+td .row-field.is-added,
+.schedule-details .schedule-print-value.is-added,
+td .print-amount.is-added,
+td .print-date.is-added,
+td .print-remark.is-added,
+.task-view-button.is-added {
+  color: #15803d;
+}
+
+.task-view-button.is-unsaved {
+  color: #c2410c;
+}
+
 .row-actions {
   display: flex;
   align-items: center;
@@ -552,23 +780,6 @@ td .row-field.is-readonly:hover {
   border-color: #93c5fd;
   background: #dbeafe;
   color: #1d4ed8;
-}
-
-.edit-row {
-  border-color: #bbf7d0;
-  background: #f0fdf4;
-  color: #15803d;
-}
-
-.edit-row.is-editing {
-  border-color: #86efac;
-  background: #dcfce7;
-}
-
-.edit-row:hover:not(:disabled) {
-  border-color: #86efac;
-  background: #dcfce7;
-  color: #166534;
 }
 
 .delete-row:hover:not(:disabled) {
@@ -761,8 +972,9 @@ td.date-cell .date-input.is-editing + .print-date {
 .task-modal {
   width: min(100%, 560px);
   max-height: calc(100vh - 40px);
-  overflow-y: auto;
-  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
   background: #fff;
@@ -770,11 +982,23 @@ td.date-cell .date-input.is-editing + .print-date {
 }
 
 .task-modal-heading {
+  flex: none;
+  padding: 20px 28px 16px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #fff;
+}
+
+.task-modal-nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 18px;
+}
+
+.task-modal-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 28px 28px;
 }
 
 .task-modal h2 {
@@ -980,11 +1204,15 @@ td.date-cell .date-input.is-editing + .print-date {
 }
 
 .task-modal-actions {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  margin-top: 20px;
+  min-height: 68px;
+  padding: 12px 28px;
+  border-top: 1px solid #e2e8f0;
+  background: #fff;
 }
 
 .task-screenshot-error {
@@ -1019,8 +1247,17 @@ td.date-cell .date-input.is-editing + .print-date {
 }
 
 @media (max-width: 480px) {
-  .task-modal {
-    padding: 18px;
+  .task-modal-heading {
+    padding: 16px 18px 12px;
+  }
+
+  .task-modal-body {
+    padding: 16px 18px 18px;
+  }
+
+  .task-modal-actions {
+    min-height: 64px;
+    padding: 10px 18px;
   }
 
   .task-modal-field {

@@ -267,6 +267,23 @@ app.put("/api/schedules", requireDatabase, async (request, response, next) => {
     );
     const scheduleId = scheduleResult.rows[0].id;
 
+    const previousName =
+      typeof request.body?.previousName === "string"
+        ? request.body.previousName.trim()
+        : null;
+    const previousMonth = request.body?.previousMonth;
+    if (
+      previousName &&
+      isValidMonth(previousMonth) &&
+      (previousName !== name || previousMonth !== month)
+    ) {
+      await client.query(
+        `DELETE FROM loading_schedules
+         WHERE name = $1 AND month = $2 AND id <> $3`,
+        [previousName, previousMonth, scheduleId],
+      );
+    }
+
     await client.query(
       "DELETE FROM loading_schedule_rows WHERE schedule_id = $1",
       [scheduleId],
