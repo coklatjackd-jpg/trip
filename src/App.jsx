@@ -269,6 +269,7 @@ function App() {
   const [isDirty, setIsDirty] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isTripLoading, setIsTripLoading] = useState(true);
   const [saveMessage, setSaveMessage] = useState("");
   const [saveError, setSaveError] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -582,19 +583,47 @@ function App() {
     return row[field] !== savedRow[field];
   }
 
-  function saveTfChanges() {
-    tripSavedRows.current[activeTripMenu] = tfRows.map((row) => ({
+  async function saveTfChanges() {
+    const tripName = activeTripMenu;
+    const saveSnapshot = tfRows.map((row) => ({
       ...row,
       locations: [...row.locations],
     }));
-    setTripDirtyByName((current) => ({
-      ...current,
-      [activeTripMenu]: false,
-    }));
-    setTripEditByName((current) => ({
-      ...current,
-      [activeTripMenu]: false,
-    }));
+    setIsSaving(true);
+    setSaveMessage("");
+    setSaveError(false);
+
+    try {
+      const response = await fetch("/api/trips", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: tripName,
+          rows: saveSnapshot.map(({ id: _id, ...row }) => row),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error ?? "Could not save the trip list.");
+      }
+
+      tripSavedRows.current[tripName] = saveSnapshot;
+      setTripDirtyByName((current) => ({
+        ...current,
+        [tripName]: false,
+      }));
+      setTripEditByName((current) => ({
+        ...current,
+        [tripName]: false,
+      }));
+      setSaveMessage("Trip list saved to the database.");
+      setSaveError(false);
+    } catch (error) {
+      setSaveMessage(`Could not save the trip list: ${error.message}`);
+      setSaveError(true);
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   function cancelTfChanges() {
@@ -697,6 +726,58 @@ function App() {
     }
 
     void loadLatestSchedule();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadTripEntries() {
+      try {
+        const response = await fetch("/api/trips");
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.error ?? "Could not load saved trip lists.");
+        }
+
+        if (!active) {
+          return;
+        }
+
+        const tripMenuNames = ["TF Value Mart", "Preffered & Furi", "Shopee"];
+        const loadedRowsByName = {};
+        for (const tripName of tripMenuNames) {
+          loadedRowsByName[tripName] = (result[tripName] ?? []).map((row) => ({
+            id: tfNextRowId.current++,
+            salary: formatAmount(row.salary),
+            state:
+              typeof row.state === "string" && row.state
+                ? row.state
+                : malaysiaStateOptions[0],
+            locations:
+              Array.isArray(row.locations) && row.locations.length
+                ? [...row.locations]
+                : [""],
+          }));
+        }
+
+        tripSavedRows.current = loadedRowsByName;
+        setTripRowsByName(loadedRowsByName);
+      } catch (error) {
+        if (active) {
+          setSaveMessage(`Could not load saved trip lists: ${error.message}`);
+          setSaveError(true);
+        }
+      } finally {
+        if (active) {
+          setIsTripLoading(false);
+        }
+      }
+    }
+
+    void loadTripEntries();
     return () => {
       active = false;
     };
@@ -2442,7 +2523,7 @@ function App() {
         <div className="save-actions">
           <button
             className="cancel-button"
-            disabled={isSaving || isLoading}
+            disabled={isSaving || isLoading || isTripLoading}
             onClick={
               tripMenuNames.includes(activeTripMenu)
                 ? cancelTfChanges
@@ -2455,7 +2536,7 @@ function App() {
           <button
             aria-busy={isSaving}
             className="save-button"
-            disabled={isSaving || isLoading}
+            disabled={isSaving || isLoading || isTripLoading}
             onClick={
               tripMenuNames.includes(activeTripMenu)
                 ? saveTfChanges

@@ -61,6 +61,15 @@ const initializeSchema = pool
             ADD COLUMN IF NOT EXISTS task TEXT NOT NULL DEFAULT '';
         `),
       )
+      .then(() =>
+        pool.query(`
+          CREATE TABLE IF NOT EXISTS list_trip_entries (
+            name TEXT PRIMARY KEY,
+            rows JSONB NOT NULL DEFAULT '[]'::jsonb,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+        `),
+      )
       .then(() => null)
       .catch((error) => {
         console.error(
@@ -326,6 +335,74 @@ app.put("/api/schedules", requireDatabase, async (request, response, next) => {
     next(error);
   } finally {
     client.release();
+  }
+});
+
+const tripNames = ["TF Value Mart", "Preffered & Furi", "Shopee"];
+
+function readTripRows(value) {
+  if (!Array.isArray(value) || value.length > 500) {
+    throw new Error("Trip entries must be an array containing at most 500 rows.");
+  }
+
+  return value.map((row) => ({
+    salary:
+      row?.salary === "" || row?.salary === null || row?.salary === undefined
+        ? ""
+        : readAmount(row.salary, "Salary"),
+    state:
+      typeof row?.state === "string" && tripNames.includes(row.state)
+        ? row.state
+        : readText(row?.state ?? "", "State", 100),
+    locations: Array.isArray(row?.locations)
+      ? row.locations
+          .filter((location) => typeof location === "string")
+          .slice(0, 500)
+          .map((location) => location.slice(0, 500))
+      : [""],
+  }));
+}
+
+app.get("/api/trips", requireDatabase, async (_request, response, next) => {
+  try {
+    const result = await pool.query(
+      "SELECT name, rows FROM list_trip_entries",
+    );
+    const trips = Object.fromEntries(
+      tripNames.map((name) => {
+        const entry = result.rows.find((row) => row.name === name);
+        return [name, entry ? readTripRows(entry.rows) : []];
+      }),
+    );
+    response.json(trips);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/trips", requireDatabase, async (request, response, next) => {
+  try {
+    const name = request.body?.name;
+    if (!tripNames.includes(name)) {
+      response.status(400).json({ error: "Unknown trip list name." });
+      return;
+    }
+
+    const rows = readTripRows(request.body?.rows);
+    await pool.query(
+      `INSERT INTO list_trip_entries (name, rows, updated_at)
+       VALUES ($1, $2::jsonb, NOW())
+       ON CONFLICT (name)
+       DO UPDATE SET rows = EXCLUDED.rows, updated_at = NOW()`,
+      [name, JSON.stringify(rows)],
+    );
+    response.json({ saved: true });
+  } catch (error) {
+    if (error instanceof Error && !error.code) {
+      response.status(400).json({ error: error.message });
+      return;
+    }
+    next(error);
   }
 });
 
