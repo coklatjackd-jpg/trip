@@ -47,6 +47,24 @@ const taskFieldsByFormat = {
 };
 
 const tfRoutePrefix = "TF Value Mart";
+const malaysiaStateOptions = [
+  "Johor",
+  "Kedah",
+  "Kelantan",
+  "Melaka",
+  "Negeri Sembilan",
+  "Pahang",
+  "Pulau Pinang",
+  "Perak",
+  "Perlis",
+  "Sabah",
+  "Sarawak",
+  "Selangor",
+  "Terengganu",
+  "Kuala Lumpur",
+  "Labuan",
+  "Putrajaya",
+];
 
 function createEmptyRow(id) {
   return {
@@ -257,6 +275,28 @@ function App() {
   const [isSidebarClosing, setIsSidebarClosing] = useState(false);
   const [isTripSubmenuOpen, setIsTripSubmenuOpen] = useState(false);
   const [activeTripMenu, setActiveTripMenu] = useState("");
+  const tripMenuNames = ["TF Value Mart", "Preffered & Furi", "Shopee"];
+  const [tripRowsByName, setTripRowsByName] = useState({
+    "TF Value Mart": [],
+    "Preffered & Furi": [],
+    Shopee: [],
+  });
+  const [tripEditByName, setTripEditByName] = useState({
+    "TF Value Mart": false,
+    "Preffered & Furi": false,
+    Shopee: false,
+  });
+  const [tripDirtyByName, setTripDirtyByName] = useState({
+    "TF Value Mart": false,
+    "Preffered & Furi": false,
+    Shopee: false,
+  });
+  const tripSavedRows = useRef({
+    "TF Value Mart": [],
+    "Preffered & Furi": [],
+    Shopee: [],
+  });
+  const tfNextRowId = useRef(1);
   const [taskModalRowId, setTaskModalRowId] = useState(null);
   const [taskDraft, setTaskDraft] = useState(createEmptyTask);
   const [isCapturingTaskScreenshot, setIsCapturingTaskScreenshot] =
@@ -279,6 +319,12 @@ function App() {
   const totalAdditionalPay = sumAmounts(rows, "additionalPay");
   const subtotal = totalSalary + totalAdditionalPay;
   const taskModalIsEditable = editingRows.has(taskModalRowId);
+  const tfRows =
+    activeTripMenu && tripRowsByName[activeTripMenu]
+      ? tripRowsByName[activeTripMenu]
+      : [];
+  const isTfEditMode = Boolean(tripEditByName[activeTripMenu]);
+  const isTfDirty = Boolean(tripDirtyByName[activeTripMenu]);
 
   function createScheduleRows(scheduleRows) {
     let parentId = null;
@@ -347,6 +393,230 @@ function App() {
       setIsSidebarClosing(false);
       sidebarCloseTimer.current = null;
     }, 240);
+  }
+
+  function switchTripMenu(tripName) {
+    if (tripName === activeTripMenu) {
+      closeSidebar();
+      return;
+    }
+
+    const hasActiveUnsavedChanges =
+      tripMenuNames.includes(activeTripMenu)
+        ? isTfDirty
+        : isDirty;
+
+    if (
+      hasActiveUnsavedChanges &&
+      !window.confirm(
+        `Discard unsaved changes and switch to ${tripName}?`,
+      )
+    ) {
+      return;
+    }
+
+    if (tripMenuNames.includes(activeTripMenu) && isTfDirty) {
+      setTripRowsByName((current) => ({
+        ...current,
+        [activeTripMenu]: tripSavedRows.current[activeTripMenu].map((row) => ({
+          ...row,
+          locations: [...row.locations],
+        })),
+      }));
+      setTripDirtyByName((current) => ({
+        ...current,
+        [activeTripMenu]: false,
+      }));
+      setTripEditByName((current) => ({
+        ...current,
+        [activeTripMenu]: false,
+      }));
+    } else if (!tripMenuNames.includes(activeTripMenu) && isDirty) {
+      const saved = savedSchedule.current;
+      setName(saved.name);
+      setMonth(saved.month);
+      setAdvance(saved.advance);
+      setRows(saved.rows.map((row) => ({ ...row })));
+      setEditingRows(new Set());
+      setIsEditMode(false);
+      setIsDirty(false);
+      setSaveMessage("");
+      setSaveError(false);
+    }
+
+    setActiveTripMenu(tripName);
+    closeSidebar();
+  }
+
+  function markTripDirty() {
+    setTripDirtyByName((current) => ({
+      ...current,
+      [activeTripMenu]: true,
+    }));
+  }
+
+  function updateTripRows(updater) {
+    setTripRowsByName((current) => ({
+      ...current,
+      [activeTripMenu]: updater(current[activeTripMenu] ?? []),
+    }));
+  }
+
+  function addTfRow() {
+    updateTripRows((currentRows) => [
+      ...currentRows,
+      {
+        id: tfNextRowId.current++,
+        salary: "",
+        state: malaysiaStateOptions[0],
+        locations: [""],
+      },
+    ]);
+    markTripDirty();
+  }
+
+  function updateTfRow(id, field, value) {
+    updateTripRows((currentRows) =>
+      currentRows.map((row) =>
+        row.id === id ? { ...row, [field]: value } : row,
+      ),
+    );
+    markTripDirty();
+  }
+
+  function updateTfLocation(rowId, index, value) {
+    updateTripRows((currentRows) =>
+      currentRows.map((row) =>
+        row.id === rowId
+          ? {
+              ...row,
+              locations: row.locations.map((location, locationIndex) =>
+                locationIndex === index ? value : location,
+              ),
+            }
+          : row,
+      ),
+    );
+    markTripDirty();
+  }
+
+  function addTfLocation(rowId) {
+    updateTripRows((currentRows) =>
+      currentRows.map((row) =>
+        row.id === rowId
+          ? { ...row, locations: [...row.locations, ""] }
+          : row,
+      ),
+    );
+    markTripDirty();
+  }
+
+  function removeTfLocation(rowId, index) {
+    updateTripRows((currentRows) =>
+      currentRows.map((row) =>
+        row.id === rowId
+          ? {
+              ...row,
+              locations: row.locations.filter(
+                (_location, locationIndex) => locationIndex !== index,
+              ),
+            }
+          : row,
+      ),
+    );
+    markTripDirty();
+  }
+
+  function deleteTfRow(id) {
+    if (!window.confirm(`Remove this ${activeTripMenu} row?`)) {
+      return;
+    }
+    updateTripRows((currentRows) => currentRows.filter((row) => row.id !== id));
+    markTripDirty();
+  }
+
+  function moveTfRow(id, direction) {
+    updateTripRows((currentRows) => {
+      const index = currentRows.findIndex((row) => row.id === id);
+      const targetIndex = index + direction;
+      if (
+        index === -1 ||
+        targetIndex < 0 ||
+        targetIndex >= currentRows.length
+      ) {
+        return currentRows;
+      }
+
+      const reorderedRows = [...currentRows];
+      [reorderedRows[index], reorderedRows[targetIndex]] = [
+        reorderedRows[targetIndex],
+        reorderedRows[index],
+      ];
+      return reorderedRows;
+    });
+    markTripDirty();
+  }
+
+  function isAddedTfRow(row) {
+    return !tripSavedRows.current[activeTripMenu].some(
+      (savedRow) => savedRow.id === row.id,
+    );
+  }
+
+  function isTfFieldChanged(row, field) {
+    if (isAddedTfRow(row)) {
+      return false;
+    }
+
+    const savedRow = tripSavedRows.current[activeTripMenu].find(
+      (entry) => entry.id === row.id,
+    );
+    if (!savedRow) {
+      return false;
+    }
+
+    if (field === "locations") {
+      return JSON.stringify(row.locations) !== JSON.stringify(savedRow.locations);
+    }
+
+    return row[field] !== savedRow[field];
+  }
+
+  function saveTfChanges() {
+    tripSavedRows.current[activeTripMenu] = tfRows.map((row) => ({
+      ...row,
+      locations: [...row.locations],
+    }));
+    setTripDirtyByName((current) => ({
+      ...current,
+      [activeTripMenu]: false,
+    }));
+    setTripEditByName((current) => ({
+      ...current,
+      [activeTripMenu]: false,
+    }));
+  }
+
+  function cancelTfChanges() {
+    if (!window.confirm(`Discard all unsaved ${activeTripMenu} changes?`)) {
+      return;
+    }
+
+    setTripRowsByName((current) => ({
+      ...current,
+      [activeTripMenu]: tripSavedRows.current[activeTripMenu].map((row) => ({
+        ...row,
+        locations: [...row.locations],
+      })),
+    }));
+    setTripDirtyByName((current) => ({
+      ...current,
+      [activeTripMenu]: false,
+    }));
+    setTripEditByName((current) => ({
+      ...current,
+      [activeTripMenu]: false,
+    }));
   }
 
   useEffect(
@@ -959,6 +1229,31 @@ function App() {
           </div>
           <nav aria-label="Sidebar menu" className="sidebar-nav">
             <button
+              aria-current={
+                activeTripMenu === "" ? "page" : undefined
+              }
+              className={`sidebar-menu-item ${
+                activeTripMenu === "" ? "is-active" : ""
+              }`}
+              onClick={() => switchTripMenu("")}
+              type="button"
+            >
+              <svg
+                aria-hidden="true"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M4 5h16v14H4V5Zm4 0v14m4-10h4m-4 4h4"
+                />
+              </svg>
+              <span className="sidebar-menu-label">Daily Trip</span>
+            </button>
+            <button
               aria-controls="trip-submenu"
               aria-expanded={isTripSubmenuOpen}
               className={`sidebar-menu-item ${
@@ -1010,7 +1305,7 @@ function App() {
                         activeTripMenu === tripName ? "is-active" : ""
                       }`}
                       key={tripName}
-                      onClick={() => setActiveTripMenu(tripName)}
+                      onClick={() => switchTripMenu(tripName)}
                       type="button"
                     >
                       {tripName}
@@ -1023,6 +1318,378 @@ function App() {
         </aside>
       </div>
 
+      {tripMenuNames.includes(activeTripMenu) ? (
+        <section className="tf-value-page" aria-label="TF Value Mart entries">
+          <div className="table-heading tf-value-heading">
+            <h1>{activeTripMenu}</h1>
+            <p className="subtitle">Manage salary, state and location details.</p>
+          </div>
+          <div className="table-card tf-value-card">
+            <div className="table-toolbar tf-value-toolbar">
+              <button
+                aria-label="Print TF Value Mart table"
+                className="print-button"
+                onClick={() => window.print()}
+                title="Print table"
+                type="button"
+              >
+                <svg
+                  aria-hidden="true"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2m-10-3h10v7H7v-7Z"
+                  />
+                </svg>
+              </button>
+              <button
+                aria-label={isTfEditMode ? "Exit edit mode" : "Enter edit mode"}
+                aria-pressed={isTfEditMode}
+                className={`edit-mode-button${isTfEditMode ? " is-editing" : ""}`}
+                onClick={() =>
+                  setTripEditByName((current) => ({
+                    ...current,
+                    [activeTripMenu]: !current[activeTripMenu],
+                  }))
+                }
+                title={isTfEditMode ? "Exit edit mode" : "Edit table"}
+                type="button"
+              >
+                <svg
+                  aria-hidden="true"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  {isTfEditMode ? (
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="m5 12 4 4L19 6"
+                    />
+                  ) : (
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="m16 4 4 4M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20Z"
+                    />
+                  )}
+                </svg>
+              </button>
+              {isTfEditMode && (
+                <button
+                  aria-label="Add row"
+                  className="add-row"
+                  onClick={addTfRow}
+                  title="Add row"
+                  type="button"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M12 5v14m-7-7h14"
+                    />
+                  </svg>
+                </button>
+              )}
+            </div>
+            <div className="table-scroll tf-value-table-scroll">
+              <table className="tf-value-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Salary</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Location</th>
+                    {isTfEditMode && (
+                      <th className="tf-action-header" scope="col">Action</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {tfRows.length === 0 ? (
+                    <tr>
+                      <td
+                        className="empty-state"
+                        colSpan={isTfEditMode ? 4 : 3}
+                      >
+                        {isTfEditMode
+                          ? "No entries yet. Select Add row to get started."
+                          : "No entries yet."}
+                      </td>
+                    </tr>
+                  ) : (
+                    tfRows.map((row) => (
+                      <tr key={row.id}>
+                        <td>
+                          {isTfEditMode ? (
+                            <input
+                              aria-label="Salary"
+                              className={`tf-table-input ${
+                                isAddedTfRow(row)
+                                  ? "is-added"
+                                  : isTfFieldChanged(row, "salary")
+                                    ? "is-unsaved"
+                                    : ""
+                              }`}
+                              min="0"
+                              onChange={(event) =>
+                                updateTfRow(row.id, "salary", event.target.value)
+                              }
+                              placeholder="0.00"
+                              step="0.01"
+                              type="number"
+                              value={row.salary}
+                            />
+                          ) : (
+                            <span
+                              className={
+                                isAddedTfRow(row)
+                                  ? "is-added"
+                                  : isTfFieldChanged(row, "salary")
+                                    ? "is-unsaved"
+                                    : ""
+                              }
+                            >
+                              {row.salary ? `RM ${formatAmount(row.salary)}` : "-"}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          {isTfEditMode ? (
+                            <select
+                              aria-label="State"
+                              className={`tf-location-select ${
+                                isAddedTfRow(row)
+                                  ? "is-added"
+                                  : isTfFieldChanged(row, "state")
+                                    ? "is-unsaved"
+                                    : ""
+                              }`}
+                              onChange={(event) =>
+                                updateTfRow(row.id, "state", event.target.value)
+                              }
+                              value={row.state}
+                            >
+                              {malaysiaStateOptions.map((state) => (
+                                <option key={state} value={state}>
+                                  {state}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span
+                              className={
+                                isAddedTfRow(row)
+                                  ? "is-added"
+                                  : isTfFieldChanged(row, "state")
+                                    ? "is-unsaved"
+                                    : ""
+                              }
+                            >
+                              {row.state || "-"}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          {isTfEditMode ? (
+                            <div className="tf-location-editor">
+                              <ol className="tf-location-items">
+                                {row.locations.map((location, locationIndex) => (
+                                  <li className="tf-location-item" key={locationIndex}>
+                                    <input
+                                      aria-label={`Location item ${locationIndex + 1}`}
+                                      className={`tf-table-input ${
+                                        isAddedTfRow(row)
+                                          ? "is-added"
+                                          : isTfFieldChanged(row, "locations")
+                                            ? "is-unsaved"
+                                            : ""
+                                      }`}
+                                      onChange={(event) =>
+                                        updateTfLocation(
+                                          row.id,
+                                          locationIndex,
+                                          event.target.value,
+                                        )
+                                      }
+                                      placeholder="Enter location"
+                                      type="text"
+                                      value={location}
+                                    />
+                                    <div className="tf-location-actions">
+                                      {row.locations.length > 1 && (
+                                        <button
+                                          aria-label={`Remove location item ${locationIndex + 1}`}
+                                          className="tf-location-remove"
+                                          onClick={() =>
+                                            removeTfLocation(row.id, locationIndex)
+                                          }
+                                          type="button"
+                                        >
+                                          <svg
+                                            aria-hidden="true"
+                                            fill="none"
+                                            viewBox="0 0 24 24"
+                                            stroke="currentColor"
+                                            strokeWidth="2"
+                                          >
+                                            <path
+                                              strokeLinecap="round"
+                                              strokeLinejoin="round"
+                                              d="M5 12h14"
+                                            />
+                                          </svg>
+                                        </button>
+                                      )}
+                                      <button
+                                        aria-label={`Add location item after item ${locationIndex + 1}`}
+                                        className="tf-location-add"
+                                        onClick={() => addTfLocation(row.id)}
+                                        type="button"
+                                      >
+                                        <svg
+                                          aria-hidden="true"
+                                          fill="none"
+                                          viewBox="0 0 24 24"
+                                          stroke="currentColor"
+                                          strokeWidth="2"
+                                        >
+                                          <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            d="M12 5v14m-7-7h14"
+                                          />
+                                        </svg>
+                                      </button>
+                                    </div>
+                                  </li>
+                                ))}
+                              </ol>
+                            </div>
+                          ) : (
+                            row.locations.some((location) => location.trim()) ? (
+                              <ol
+                                className={`tf-location-list ${
+                                  isAddedTfRow(row)
+                                    ? "is-added"
+                                    : isTfFieldChanged(row, "locations")
+                                      ? "is-unsaved"
+                                      : ""
+                                }`}
+                              >
+                                {row.locations
+                                  .filter((location) => location.trim())
+                                  .map((location, locationIndex) => (
+                                    <li key={`${location}-${locationIndex}`}>{location}</li>
+                                  ))}
+                              </ol>
+                            ) : (
+                              <span>-</span>
+                            )
+                          )}
+                        </td>
+                        {isTfEditMode && (
+                          <td className="tf-action-cell">
+                            <div className="row-actions">
+                              <button
+                                aria-label="Move row up"
+                                className="row-action"
+                                disabled={
+                                  tfRows.findIndex((entry) => entry.id === row.id) === 0
+                                }
+                                onClick={() => moveTfRow(row.id, -1)}
+                                title="Move up"
+                                type="button"
+                              >
+                                <svg
+                                  aria-hidden="true"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M6 15l6-6 6 6"
+                                  />
+                                </svg>
+                              </button>
+                              <button
+                                aria-label="Move row down"
+                                className="row-action"
+                                disabled={
+                                  tfRows.findIndex((entry) => entry.id === row.id) ===
+                                  tfRows.length - 1
+                                }
+                                onClick={() => moveTfRow(row.id, 1)}
+                                title="Move down"
+                                type="button"
+                              >
+                                <svg
+                                  aria-hidden="true"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M6 9l6 6 6-6"
+                                  />
+                                </svg>
+                              </button>
+                              <button
+                                aria-label="Delete row"
+                                className="delete-row"
+                                onClick={() => deleteTfRow(row.id)}
+                                title="Delete row"
+                                type="button"
+                              >
+                                <svg
+                                  aria-hidden="true"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth="1.8"
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M4 7h16m-10 4v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3"
+                                  />
+                                </svg>
+                              </button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <footer className="table-footer">
+              <span>{tfRows.length} {tfRows.length === 1 ? "entry" : "entries"}</span>
+            </footer>
+          </div>
+        </section>
+      ) : (
+        <>
       <div className="table-heading">
         <h1>Daily Trip Record</h1>
         <p className="subtitle">
@@ -1487,6 +2154,8 @@ function App() {
           </span>
         </footer>
       </section>
+      </>
+      )}
       {taskModalRowId !== null && (
         <div
           className="task-modal-overlay"
@@ -1769,12 +2438,16 @@ function App() {
           </section>
         </div>
       )}
-      {isDirty && (
+      {(isDirty || (tripMenuNames.includes(activeTripMenu) && isTfDirty)) && (
         <div className="save-actions">
           <button
             className="cancel-button"
             disabled={isSaving || isLoading}
-            onClick={cancelChanges}
+            onClick={
+              tripMenuNames.includes(activeTripMenu)
+                ? cancelTfChanges
+                : cancelChanges
+            }
             type="button"
           >
             Cancel
@@ -1783,7 +2456,11 @@ function App() {
             aria-busy={isSaving}
             className="save-button"
             disabled={isSaving || isLoading}
-            onClick={saveSchedule}
+            onClick={
+              tripMenuNames.includes(activeTripMenu)
+                ? saveTfChanges
+                : saveSchedule
+            }
             type="button"
           >
             {isSaving ? "Saving..." : "Save"}
