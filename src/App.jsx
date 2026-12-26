@@ -276,6 +276,7 @@ function App() {
   const [isSidebarClosing, setIsSidebarClosing] = useState(false);
   const [isTripSubmenuOpen, setIsTripSubmenuOpen] = useState(false);
   const [activeTripMenu, setActiveTripMenu] = useState("");
+  const [tripFilterQuery, setTripFilterQuery] = useState("");
   const tripMenuNames = ["TF Value Mart", "Preffered & Furi", "Shopee"];
   const [tripRowsByName, setTripRowsByName] = useState({
     "TF Value Mart": [],
@@ -326,6 +327,19 @@ function App() {
       : [];
   const isTfEditMode = Boolean(tripEditByName[activeTripMenu]);
   const isTfDirty = Boolean(tripDirtyByName[activeTripMenu]);
+  const normalizedTripFilter = tripFilterQuery.trim().toLowerCase();
+  const filteredTfRows = normalizedTripFilter
+    ? tfRows.filter((row) => {
+        const searchableText = [
+          formatAmount(row.salary),
+          row.state,
+          ...row.locations,
+        ]
+          .join(" ")
+          .toLowerCase();
+        return searchableText.includes(normalizedTripFilter);
+      })
+    : tfRows;
 
   function createScheduleRows(scheduleRows) {
     let parentId = null;
@@ -446,6 +460,7 @@ function App() {
     }
 
     setActiveTripMenu(tripName);
+    setTripFilterQuery("");
     closeSidebar();
   }
 
@@ -1407,13 +1422,7 @@ function App() {
           </div>
           <div className="table-card tf-value-card">
             <div className="table-toolbar tf-value-toolbar">
-              <button
-                aria-label="Print TF Value Mart table"
-                className="print-button"
-                onClick={() => window.print()}
-                title="Print table"
-                type="button"
-              >
+              <div className="trip-filter">
                 <svg
                   aria-hidden="true"
                   fill="none"
@@ -1424,51 +1433,45 @@ function App() {
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2m-10-3h10v7H7v-7Z"
+                    d="m21 21-4.35-4.35m1.35-5.15a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z"
                   />
                 </svg>
-              </button>
-              <button
-                aria-label={isTfEditMode ? "Exit edit mode" : "Enter edit mode"}
-                aria-pressed={isTfEditMode}
-                className={`edit-mode-button${isTfEditMode ? " is-editing" : ""}`}
-                onClick={() =>
-                  setTripEditByName((current) => ({
-                    ...current,
-                    [activeTripMenu]: !current[activeTripMenu],
-                  }))
-                }
-                title={isTfEditMode ? "Exit edit mode" : "Edit table"}
-                type="button"
-              >
-                <svg
-                  aria-hidden="true"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                >
-                  {isTfEditMode ? (
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="m5 12 4 4L19 6"
-                    />
-                  ) : (
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="m16 4 4 4M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20Z"
-                    />
-                  )}
-                </svg>
-              </button>
-              {isTfEditMode && (
+                <input
+                  aria-label="Search trip list"
+                  onChange={(event) => setTripFilterQuery(event.target.value)}
+                  placeholder="Search salary, state or location"
+                  type="search"
+                  value={tripFilterQuery}
+                />
+                {tripFilterQuery && (
+                  <button
+                    aria-label="Clear trip filter"
+                    className="trip-filter-clear"
+                    onClick={() => setTripFilterQuery("")}
+                    type="button"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M6 6l12 12M18 6 6 18"
+                      />
+                    </svg>
+                  </button>
+                )}
+              </div>
+              <div className="trip-toolbar-actions">
                 <button
-                  aria-label="Add row"
-                  className="add-row"
-                  onClick={addTfRow}
-                  title="Add row"
+                  aria-label="Print TF Value Mart table"
+                  className="print-button"
+                  onClick={() => window.print()}
+                  title="Print table"
                   type="button"
                 >
                   <svg
@@ -1476,16 +1479,74 @@ function App() {
                     fill="none"
                     viewBox="0 0 24 24"
                     stroke="currentColor"
-                    strokeWidth="2"
+                    strokeWidth="1.8"
                   >
                     <path
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      d="M12 5v14m-7-7h14"
+                      d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2m-10-3h10v7H7v-7Z"
                     />
                   </svg>
                 </button>
-              )}
+                <button
+                  aria-label={isTfEditMode ? "Exit edit mode" : "Enter edit mode"}
+                  aria-pressed={isTfEditMode}
+                  className={`edit-mode-button${isTfEditMode ? " is-editing" : ""}`}
+                  onClick={() =>
+                    setTripEditByName((current) => ({
+                      ...current,
+                      [activeTripMenu]: !current[activeTripMenu],
+                    }))
+                  }
+                  title={isTfEditMode ? "Exit edit mode" : "Edit table"}
+                  type="button"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                  >
+                    {isTfEditMode ? (
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="m5 12 4 4L19 6"
+                      />
+                    ) : (
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="m16 4 4 4M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20Z"
+                      />
+                    )}
+                  </svg>
+                </button>
+                {isTfEditMode && (
+                  <button
+                    aria-label="Add row"
+                    className="add-row"
+                    onClick={addTfRow}
+                    title="Add row"
+                    type="button"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M12 5v14m-7-7h14"
+                      />
+                    </svg>
+                  </button>
+                )}
+              </div>
             </div>
             <div className="table-scroll tf-value-table-scroll">
               <table className="tf-value-table">
@@ -1500,19 +1561,21 @@ function App() {
                   </tr>
                 </thead>
                 <tbody>
-                  {tfRows.length === 0 ? (
+                  {filteredTfRows.length === 0 ? (
                     <tr>
                       <td
                         className="empty-state"
                         colSpan={isTfEditMode ? 4 : 3}
                       >
-                        {isTfEditMode
-                          ? "No entries yet. Select Add row to get started."
-                          : "No entries yet."}
+                        {normalizedTripFilter
+                          ? "No matching trip entries."
+                          : isTfEditMode
+                            ? "No entries yet. Select Add row to get started."
+                            : "No entries yet."}
                       </td>
                     </tr>
                   ) : (
-                    tfRows.map((row) => (
+                    filteredTfRows.map((row) => (
                       <tr key={row.id}>
                         <td>
                           {isTfEditMode ? (

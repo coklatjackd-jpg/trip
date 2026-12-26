@@ -546,11 +546,91 @@ table {
 
 .tf-value-toolbar {
   border-bottom: 1px solid #e2e8f0;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+}
+
+.trip-filter {
+  position: relative;
+  display: flex;
+  width: min(400px, 100%);
+  min-height: 38px;
+  align-items: center;
+  gap: 8px;
+}
+
+.trip-toolbar-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.trip-filter > svg {
+  position: absolute;
+  left: 11px;
+  width: 17px;
+  height: 17px;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.trip-filter input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 38px 8px 36px;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+  background: #fff;
+  color: #172033;
+  font: inherit;
+  font-size: 0.8125rem;
+}
+
+.trip-filter input::placeholder {
+  color: #94a3b8;
+}
+
+.trip-filter-clear {
+  position: absolute;
+  right: 6px;
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.trip-filter-clear:hover {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.trip-filter-clear svg {
+  width: 15px;
+  height: 15px;
 }
 
 .tf-value-table {
   min-width: 620px;
   table-layout: fixed;
+}
+
+.tf-value-table th {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.tf-value-table td {
+  height: 58px;
+  padding: 10px 14px;
 }
 
 .tf-value-table th:nth-child(1),
@@ -1435,6 +1515,20 @@ td.date-cell .date-input.is-editing + .print-date {
   main {
     width: min(100% - 28px, 1440px);
     padding: 32px 0;
+  }
+
+  .tf-value-toolbar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .trip-filter {
+    width: 100%;
+  }
+
+  .trip-toolbar-actions {
+    width: 100%;
+    justify-content: flex-end;
   }
 
   .page-header {
