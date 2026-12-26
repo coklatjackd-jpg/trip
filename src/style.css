@@ -442,7 +442,7 @@ textarea:focus-visible {
 
 .table-card {
   overflow: hidden;
-  border: 1px solid #e2e8f0;
+  border: 1.5px solid #e2e8f0;
   border-radius: 12px;
   background: #fff;
   box-shadow: 0 8px 24px rgb(15 23 42 / 4%);
@@ -807,7 +807,7 @@ span.is-unsaved {
 
 th {
   padding: 12px 10px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1.5px solid #e2e8f0;
   background: #f8fafc;
   color: #475569;
   font-size: calc(0.68rem - 1px);
@@ -820,7 +820,7 @@ th {
 
 td {
   padding: 8px;
-  border-bottom: 1px solid #eef2f7;
+  border-bottom: 1.5px solid #eef2f7;
   vertical-align: middle;
   text-align: center;
 }
@@ -1717,7 +1717,7 @@ td.date-cell .date-input.is-editing + .print-date {
     min-width: 0;
     max-width: 100%;
     table-layout: fixed;
-    border: 0.5pt solid #94a3b8;
+    border: 0.75pt solid #94a3b8;
     border-collapse: separate;
     border-spacing: 0;
     border-radius: 2mm;
@@ -1763,11 +1763,11 @@ td.date-cell .date-input.is-editing + .print-date {
   }
 
   thead th {
-    border-bottom: 0.5pt solid #cbd5e1;
+    border-bottom: 0.75pt solid #cbd5e1;
   }
 
   tbody tr:not(:last-child) td {
-    border-bottom: 0.5pt solid #e2e8f0;
+    border-bottom: 0.75pt solid #e2e8f0;
   }
 
   th {
